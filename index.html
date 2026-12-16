@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Editor foto gratis yang jalan sepenuhnya di browser. Foto tidak pernah diunggah." />
+    <meta name="theme-color" content="#121316" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='13' fill='%23ff7a45'/><path d='M16 3a13 13 0 0 1 0 26z' fill='%23121316'/></svg>" />
+    <title>Olah — Editor Foto di Browser</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand"><span class="logo" aria-hidden="true"></span>Olah</div>
+      <div class="actions">
+        <button id="btn-open" class="btn" title="Buka foto (Ctrl+O)">
+          <svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+          <span class="lbl">Buka</span>
+        </button>
+        <div class="sep"></div>
+        <button id="btn-undo" class="icon-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+          <svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        </button>
+        <button id="btn-redo" class="icon-btn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled>
+          <svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+        </button>
+        <button id="btn-compare" class="icon-btn" title="Tahan untuk lihat foto asli (\)" aria-label="Bandingkan dengan asli" disabled>
+          <svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7z" class="fill"/></svg>
+        </button>
+        <button id="btn-reset" class="btn ghost" title="Kembalikan ke foto asli" disabled><span class="lbl-always">Reset</span></button>
+        <button id="btn-export" class="btn primary" title="Export (Ctrl+S)" disabled>
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 15V3M7 10l5 5 5-5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+          <span class="lbl">Export</span>
+        </button>
+      </div>
+      <input type="file" id="file-input" accept="image/*" hidden />
+    </header>
+
+    <main class="layout">
+      <nav class="tools" aria-label="Alat">
+        <button class="tool active" data-panel="adjust">
+          <svg class="i" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+          <span>Atur</span>
+        </button>
+        <button class="tool" data-panel="filters">
+          <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="5"/><circle cx="8.5" cy="15" r="5"/><circle cx="15.5" cy="15" r="5"/></svg>
+          <span>Filter</span>
+        </button>
+        <button class="tool" data-panel="crop">
+          <svg class="i" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>
+          <span>Potong</span>
+        </button>
+        <button class="tool" data-panel="text">
+          <svg class="i" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+          <span>Teks</span>
+        </button>
+        <button class="tool" data-panel="ai">
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+          <span>AI</span>
+        </button>
+      </nav>
+
+      <aside class="panel">
+        <!-- ATUR -->
+        <section class="panel-body active" data-panel="adjust">
+          <div class="panel-head">
+            <h2>Atur</h2>
+            <button id="btn-reset-adj" class="link">Reset</button>
+          </div>
+          <p class="hint">Klik dua kali nama slider untuk mengembalikan ke 0.</p>
+          <div id="adjust-list" class="slider-list"></div>
+        </section>
+
+        <!-- FILTER -->
+        <section class="panel-body" data-panel="filters">
+          <div class="panel-head"><h2>Filter</h2></div>
+          <div id="preset-grid" class="preset-grid"></div>
+          <div id="strength-row" class="slider-row" hidden>
+            <div class="slider-head"><label for="preset-strength">Kekuatan</label><output id="strength-out">100</output></div>
+            <input type="range" id="preset-strength" min="0" max="100" value="100" />
+          </div>
+        </section>
+
+        <!-- POTONG -->
+        <section class="panel-body" data-panel="crop">
+          <div class="panel-head"><h2>Potong &amp; Putar</h2></div>
+          <h3>Rasio</h3>
+          <div class="chips" id="ratio-chips">
+            <button class="chip active" data-ratio="free">Bebas</button>
+            <button class="chip" data-ratio="orig">Asli</button>
+            <button class="chip" data-ratio="1">1:1</button>
+            <button class="chip" data-ratio="0.8">4:5</button>
+            <button class="chip" data-ratio="1.5">3:2</button>
+            <button class="chip" data-ratio="1.7778">16:9</button>
+            <button class="chip" data-ratio="0.5625">9:16</button>
+          </div>
+          <div class="row-actions">
+            <button id="btn-crop-apply" class="btn primary grow">Terapkan potongan</button>
+            <button id="btn-crop-cancel" class="btn ghost">Reset area</button>
+          </div>
+          <h3>Putar &amp; balik</h3>
+          <div class="icon-row">
+            <button class="icon-btn lg" id="btn-rot-l" title="Putar kiri 90°" aria-label="Putar kiri">
+              <svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button class="icon-btn lg" id="btn-rot-r" title="Putar kanan 90°" aria-label="Putar kanan">
+              <svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            </button>
+            <button class="icon-btn lg" id="btn-flip-h" title="Balik horizontal" aria-label="Balik horizontal">
+              <svg class="i" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 3"/><path d="M9 7 3 17h6z"/><path d="M15 7l6 10h-6z" class="fill"/></svg>
+            </button>
+            <button class="icon-btn lg" id="btn-flip-v" title="Balik vertikal" aria-label="Balik vertikal">
+              <svg class="i rot90" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 3"/><path d="M9 7 3 17h6z"/><path d="M15 7l6 10h-6z" class="fill"/></svg>
+            </button>
+          </div>
+          <p class="hint">Seret sudut untuk mengubah ukuran, seret bagian dalam untuk menggeser. Seret di luar area untuk menggambar potongan baru.</p>
+        </section>
+
+        <!-- TEKS -->
+        <section class="panel-body" data-panel="text">
+          <div class="panel-head"><h2>Teks</h2></div>
+          <button id="btn-add-text" class="btn primary block">+ Tambah teks</button>
+          <p class="hint" id="text-hint">Klik teks di foto untuk memilih, lalu seret untuk memindahkan.</p>
+          <div id="text-editor" class="text-editor" hidden>
+            <textarea id="t-content" rows="3" spellcheck="false"></textarea>
+            <label class="field">Font <select id="t-font"></select></label>
+            <div class="slider-row">
+              <div class="slider-head"><label for="t-size">Ukuran</label><output id="t-size-out"></output></div>
+              <input type="range" id="t-size" min="1" max="40" step="0.5" />
+            </div>
+            <div class="field-row">
+              <label class="field">Warna <input type="color" id="t-color" /></label>
+              <label class="toggle"><input type="checkbox" id="t-bold" /> Tebal</label>
+              <label class="toggle"><input type="checkbox" id="t-shadow" /> Bayangan</label>
+            </div>
+            <div class="slider-row">
+              <div class="slider-head"><label for="t-stroke-w">Garis tepi</label><output id="t-stroke-out"></output></div>
+              <input type="range" id="t-stroke-w" min="0" max="100" />
+            </div>
+            <label class="field">Warna garis tepi <input type="color" id="t-stroke" /></label>
+            <div class="row-actions">
+              <button id="btn-dup-text" class="btn ghost grow">Duplikat</button>
+              <button id="btn-del-text" class="btn danger grow">Hapus</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- AI -->
+        <section class="panel-body" data-panel="ai">
+          <div class="panel-head"><h2>Hapus Latar (AI)</h2></div>
+          <p class="hint">Diproses di perangkatmu, gratis tanpa batas. Model diunduh sekali, lalu tersimpan di browser.</p>
+          <h3>Model</h3>
+          <div class="model-list" id="model-list">
+            <label class="model-opt">
+              <input type="radio" name="ai-model" value="quality" />
+              <span><strong>Akurat</strong> <em id="mq-size">88 MB</em><small id="mq-note">Tepi lebih rapi, butuh WebGPU</small></span>
+            </label>
+            <label class="model-opt">
+              <input type="radio" name="ai-model" value="fast" />
+              <span><strong>Cepat</strong> <em id="mf-size">4.6 MB</em><small>Ringan, jalan di semua browser</small></span>
+            </label>
+          </div>
+          <button id="btn-rmbg" class="btn primary block">Hapus latar</button>
+          <div class="ai-progress" id="ai-progress" hidden>
+            <div class="progress"><div class="bar" id="ai-bar"></div></div>
+            <p class="hint" id="ai-status"></p>
+          </div>
+
+          <div id="bg-options" hidden>
+            <h3>Latar baru</h3>
+            <div class="chips" id="bg-chips">
+              <button class="chip active" data-bg="transparent">Transparan</button>
+              <button class="chip" data-bg="white">Putih</button>
+              <button class="chip" data-bg="color">Warna</button>
+              <button class="chip" data-bg="blur">Blur</button>
+            </div>
+            <label class="field" id="bg-color-row" hidden>Warna latar <input type="color" id="bg-color" value="#4f7cff" /></label>
+            <div class="slider-row" id="bg-blur-row" hidden>
+              <div class="slider-head"><label for="bg-blur">Kekuatan blur</label><output id="bg-blur-out">50</output></div>
+              <input type="range" id="bg-blur" min="0" max="100" value="50" />
+            </div>
+            <p class="hint">Simpan sebagai PNG supaya latar transparan tetap transparan.</p>
+          </div>
+          <p class="hint credit">Model: ISNet (MIT) &amp; U²-Netp (Apache-2.0), dijalankan dengan ONNX Runtime Web.</p>
+        </section>
+      </aside>
+
+      <section class="stage" id="stage">
+        <button class="empty" id="empty-state" type="button">
+          <svg class="i big" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+          <strong>Tarik foto ke sini</strong>
+          <span>atau klik untuk memilih &middot; bisa juga paste (Ctrl+V)</span>
+          <small>Foto diproses di perangkatmu, tidak diunggah ke mana pun.</small>
+        </button>
+        <canvas id="canvas" hidden></canvas>
+        <div class="compare-badge" id="compare-badge" hidden>Asli</div>
+      </section>
+    </main>
+
+    <div class="drop-overlay" aria-hidden="true"><div>Lepas untuk membuka foto</div></div>
+
+    <dialog id="export-dialog">
+      <form method="dialog" class="dialog">
+        <h2>Export foto</h2>
+        <label class="field">Format
+          <select id="ex-format">
+            <option value="image/jpeg">JPEG</option>
+            <option value="image/png">PNG</option>
+            <option value="image/webp">WebP</option>
+          </select>
+        </label>
+        <div class="slider-row" id="ex-quality-row">
+          <div class="slider-head"><label for="ex-quality">Kualitas</label><output id="ex-quality-out">92</output></div>
+          <input type="range" id="ex-quality" min="10" max="100" value="92" />
+        </div>
+        <label class="field">Ukuran
+          <select id="ex-scale">
+            <option value="1">100%</option>
+            <option value="0.75">75%</option>
+            <option value="0.5">50%</option>
+            <option value="0.25">25%</option>
+          </select>
+        </label>
+        <p class="muted" id="ex-info"></p>
+        <div class="row-actions">
+          <button value="cancel" class="btn ghost grow">Batal</button>
+          <button id="ex-go" class="btn primary grow">Download</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
