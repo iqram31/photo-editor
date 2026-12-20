@@ -55,7 +55,7 @@
         </button>
         <button class="tool" data-panel="ai">
           <svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
-          <span>AI</span>
+          <span>Latar</span>
         </button>
       </nav>
 
@@ -146,7 +146,7 @@
 
         <!-- AI -->
         <section class="panel-body" data-panel="ai">
-          <div class="panel-head"><h2>Hapus Latar (AI)</h2></div>
+          <div class="panel-head"><h2>Ganti Latar (AI)</h2></div>
           <p class="hint">Diproses di perangkatmu, gratis tanpa batas. Model diunduh sekali, lalu tersimpan di browser.</p>
           <h3>Model</h3>
           <div class="model-list" id="model-list">
@@ -165,19 +165,34 @@
             <p class="hint" id="ai-status"></p>
           </div>
 
-          <div id="bg-options" hidden>
+          <div id="bg-options">
             <h3>Latar baru</h3>
+            <p class="hint" id="bg-need-cut">Langsung pilih latar di bawah, latar lama akan dihapus otomatis pakai AI.</p>
             <div class="chips" id="bg-chips">
-              <button class="chip active" data-bg="transparent">Transparan</button>
-              <button class="chip" data-bg="white">Putih</button>
-              <button class="chip" data-bg="color">Warna</button>
+              <button class="chip" data-bg="transparent">Transparan</button>
               <button class="chip" data-bg="blur">Blur</button>
+              <button class="chip" data-bg="image">Foto sendiri…</button>
             </div>
-            <label class="field" id="bg-color-row" hidden>Warna latar <input type="color" id="bg-color" value="#4f7cff" /></label>
+            <input type="file" id="bg-file" accept="image/*" hidden />
             <div class="slider-row" id="bg-blur-row" hidden>
               <div class="slider-head"><label for="bg-blur">Kekuatan blur</label><output id="bg-blur-out">50</output></div>
               <input type="range" id="bg-blur" min="0" max="100" value="50" />
             </div>
+            <h4 class="sub">Warna</h4>
+            <div class="swatches" id="bg-swatches">
+              <button class="swatch" data-color="#ffffff" title="Putih"></button>
+              <button class="swatch" data-color="#d71920" title="Merah (pas foto)"></button>
+              <button class="swatch" data-color="#1c5bbf" title="Biru (pas foto)"></button>
+              <button class="swatch" data-color="#e6e6e6" title="Abu muda"></button>
+              <button class="swatch" data-color="#1b1b1f" title="Hitam"></button>
+              <button class="swatch" data-color="#f3e3d3" title="Krem"></button>
+              <button class="swatch" data-color="#ffd23f" title="Kuning"></button>
+              <button class="swatch" data-color="#9ad5ca" title="Tosca"></button>
+              <button class="swatch" data-color="#f7b2c4" title="Pink"></button>
+              <label class="swatch custom" id="bg-custom" title="Pilih warna lain"><input type="color" id="bg-color" value="#4f7cff" /></label>
+            </div>
+            <h4 class="sub">Gradasi</h4>
+            <div class="swatches" id="bg-gradients"></div>
             <p class="hint">Simpan sebagai PNG supaya latar transparan tetap transparan.</p>
           </div>
           <p class="hint credit">Model: ISNet (MIT) &amp; U²-Netp (Apache-2.0), dijalankan dengan ONNX Runtime Web.</p>
@@ -200,27 +215,54 @@
 
     <dialog id="export-dialog">
       <form method="dialog" class="dialog">
-        <h2>Export foto</h2>
+        <h2>Download foto</h2>
         <label class="field">Format
           <select id="ex-format">
-            <option value="image/jpeg">JPEG</option>
-            <option value="image/png">PNG</option>
-            <option value="image/webp">WebP</option>
+            <option value="image/jpeg">JPEG — paling kompatibel</option>
+            <option value="image/webp">WebP — kecil, bisa transparan</option>
+            <option value="image/png">PNG — tanpa kompresi lossy, transparan</option>
           </select>
         </label>
-        <div class="slider-row" id="ex-quality-row">
-          <div class="slider-head"><label for="ex-quality">Kualitas</label><output id="ex-quality-out">92</output></div>
-          <input type="range" id="ex-quality" min="10" max="100" value="92" />
+        <div id="ex-compress">
+          <div class="field-label">Kompresi</div>
+          <div class="chips" id="ex-modes">
+            <button type="button" class="chip" data-mode="92">Terbaik</button>
+            <button type="button" class="chip" data-mode="80">Seimbang</button>
+            <button type="button" class="chip" data-mode="60">Kecil</button>
+            <button type="button" class="chip" data-mode="target">Target ukuran</button>
+          </div>
+          <div class="slider-row" id="ex-quality-row">
+            <div class="slider-head"><label for="ex-quality">Kualitas</label><output id="ex-quality-out">92</output></div>
+            <input type="range" id="ex-quality" min="10" max="100" value="92" />
+          </div>
         </div>
-        <label class="field">Ukuran
+        <label class="field" id="ex-target-row" hidden>Ukuran file maksimal
+          <select id="ex-target">
+            <option value="100">100 KB</option>
+            <option value="200">200 KB</option>
+            <option value="500" selected>500 KB</option>
+            <option value="1024">1 MB</option>
+            <option value="2048">2 MB</option>
+            <option value="5120">5 MB</option>
+          </select>
+        </label>
+        <label class="field">Resolusi
           <select id="ex-scale">
-            <option value="1">100%</option>
-            <option value="0.75">75%</option>
+            <option value="1">Asli (100%)</option>
+            <option value="max:3840">Maks 3840 px (4K)</option>
+            <option value="max:2048">Maks 2048 px</option>
+            <option value="max:1920">Maks 1920 px (Full HD)</option>
+            <option value="max:1280">Maks 1280 px</option>
+            <option value="max:800">Maks 800 px</option>
             <option value="0.5">50%</option>
             <option value="0.25">25%</option>
           </select>
         </label>
-        <p class="muted" id="ex-info"></p>
+        <div class="ex-info">
+          <div id="ex-info"></div>
+          <div id="ex-size" class="ex-size"></div>
+        </div>
+        <p class="hint" id="ex-hint" hidden></p>
         <div class="row-actions">
           <button value="cancel" class="btn ghost grow">Batal</button>
           <button id="ex-go" class="btn primary grow">Download</button>

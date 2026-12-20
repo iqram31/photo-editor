@@ -200,10 +200,38 @@ export function applyMask(source, mask) {
   return c;
 }
 
+/** Gradasi siap pakai untuk latar. */
+export const BG_GRADIENTS = [
+  { id: 'studio', name: 'Studio', radial: true, stops: ['#fafafa', '#b9b9b9'] },
+  { id: 'sky', name: 'Langit', stops: ['#a1c4fd', '#c2e9fb'] },
+  { id: 'sunset', name: 'Senja', stops: ['#ff9a8b', '#ff6a88', '#ffc3a0'] },
+  { id: 'peach', name: 'Peach', stops: ['#ffecd2', '#fcb69f'] },
+  { id: 'mint', name: 'Mint', stops: ['#d4fc79', '#96e6a1'] },
+  { id: 'lavender', name: 'Lavender', stops: ['#e0c3fc', '#8ec5fc'] },
+  { id: 'ocean', name: 'Laut', stops: ['#2193b0', '#6dd5ed'] },
+  { id: 'dusk', name: 'Malam', stops: ['#2b5876', '#4e4376'] },
+  { id: 'dark', name: 'Gelap', radial: true, stops: ['#3a3d46', '#0f1013'] },
+];
+
+export function makeGradient(ctx, g, W, H) {
+  const grad = g.radial
+    ? ctx.createRadialGradient(W / 2, H * 0.42, 0, W / 2, H * 0.42, Math.hypot(W, H) * 0.6)
+    : ctx.createLinearGradient(0, 0, W * 0.35, H);
+  g.stops.forEach((c, i) => grad.addColorStop(i / (g.stops.length - 1), c));
+  return grad;
+}
+
+/** CSS untuk pratinjau swatch gradasi. */
+export function gradientCSS(g) {
+  return g.radial
+    ? `radial-gradient(circle at 50% 42%, ${g.stops.join(', ')})`
+    : `linear-gradient(160deg, ${g.stops.join(', ')})`;
+}
+
 /**
  * Susun ulang potongan di atas latar baru.
  * @param {{ src: HTMLCanvasElement, cut: HTMLCanvasElement }} info
- * @param {{ type: 'transparent'|'color'|'blur', color?: string, blur?: number }} bg
+ * @param {{ type: 'transparent'|'color'|'gradient'|'image'|'blur', color?: string, gradient?: string, image?: CanvasImageSource, blur?: number }} bg
  */
 export function composeBackground(info, bg) {
   if (bg.type === 'transparent') return info.cut;
@@ -215,6 +243,18 @@ export function composeBackground(info, bg) {
   if (bg.type === 'color') {
     ctx.fillStyle = bg.color || '#ffffff';
     ctx.fillRect(0, 0, W, H);
+  } else if (bg.type === 'gradient') {
+    const g = BG_GRADIENTS.find((x) => x.id === bg.gradient) || BG_GRADIENTS[0];
+    ctx.fillStyle = makeGradient(ctx, g, W, H);
+    ctx.fillRect(0, 0, W, H);
+  } else if (bg.type === 'image' && bg.image) {
+    // "cover": isi penuh, potong kelebihan di tengah
+    const im = bg.image;
+    const s = Math.max(W / im.width, H / im.height);
+    const dw = im.width * s;
+    const dh = im.height * s;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(im, (W - dw) / 2, (H - dh) / 2, dw, dh);
   } else if (bg.type === 'blur') {
     // blur cepat & kompatibel semua browser: perkecil lalu perbesar lagi, dua tahap
     const amount = bg.blur ?? 50; // 0..100

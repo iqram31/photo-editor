@@ -11,8 +11,8 @@ Bisa di-host gratis di GitHub Pages.
 - **Potong & putar**: crop bebas atau rasio (1:1, 4:5, 3:2, 16:9, 9:16, asli), putar 90°, balik horizontal/vertikal.
 - **Teks**: beberapa layer teks, bisa diseret, dengan pilihan font, ukuran, warna, tebal, garis tepi, dan bayangan.
 - **Undo/redo** (40 langkah), **bandingkan** dengan foto asli (tahan tombol atau `\`).
-- **Export**: JPEG, PNG, atau WebP, dengan kualitas dan ukuran 100/75/50/25%.
-- **Hapus latar (AI)**: gratis, diproses di perangkat user. Latar bisa diganti transparan, putih, warna, atau blur.
+- **Download & kompres**: JPEG, WebP, PNG (plus AVIF kalau browser mendukung). Preset kompresi Terbaik/Seimbang/Kecil, slider kualitas, mode *target ukuran file* (misalnya maks 200 KB: kualitas dicari otomatis, resolusi diturunkan kalau perlu), batas resolusi (maks 4K/2048/1920/1280/800 px), dan perkiraan ukuran file secara langsung.
+- **Hapus latar (AI)**: gratis, diproses di perangkat user. Latar bisa diganti transparan, warna (termasuk merah/biru pas foto), warna bebas, gradasi, blur, atau foto sendiri. Pilih latar langsung, latar lama dihapus otomatis.
   - *Akurat*: ISNet fp16 (88 MB, MIT), butuh WebGPU, ±1 detik setelah model termuat.
   - *Cepat*: U²-Netp (4.6 MB, Apache-2.0), jalan di semua browser.
   - Mesin AI ([ONNX Runtime Web](https://onnxruntime.ai/), dari jsDelivr) dan model (dari Hugging Face) baru diunduh saat fitur dipakai, lalu model disimpan di Cache Storage.

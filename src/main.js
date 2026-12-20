@@ -4,7 +4,7 @@ import { PRESETS, getPreset } from './presets.js';
 import { FONTS, newText, drawTexts } from './text.js';
 import * as geo from './geometry.js';
 import { createGLProcessor } from './gl.js';
-import { MODELS, hasWebGPU, isModelCached, computeMask, applyMask, composeBackground } from './ai/bgremove.js';
+import { MODELS, hasWebGPU, isModelCached, computeMask, applyMask, composeBackground, BG_GRADIENTS, gradientCSS } from './ai/bgremove.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -25,6 +25,7 @@ const state = {
 };
 let original = null;
 let fileBaseName = 'foto';
+let originalFileSize = 0;
 let history = [];
 let hIndex = -1;
 
@@ -154,6 +155,7 @@ async function loadFile(file) {
   img.close?.();
 
   original = c;
+  originalFileSize = file.size || 0;
   fileBaseName = (file.name || 'foto').replace(/\.[^.]+$/, '') || 'foto';
   state.base = c;
   state.adj = defaultAdjustments();
@@ -760,7 +762,8 @@ function setAIStatus(text, progress) {
 }
 
 async function removeBackground() {
-  if (!state.base || aiBusy) return;
+  if (!state.base || aiBusy) return false;
+  let ok = false;
   aiBusy = true;
   const btn = $('#btn-rmbg');
   btn.disabled = true;
@@ -787,6 +790,7 @@ async function removeBackground() {
     requestRender(true);
     $(id === 'quality' ? '#mq-size' : '#mf-size').textContent = 'sudah diunduh ✓';
     toast(`Latar dihapus dalam ${((performance.now() - t0) / 1000).toFixed(1)} detik.`);
+    ok = true;
   } catch (err) {
     console.error(err);
     toast(navigator.onLine ? 'Gagal menghapus latar. Coba model "Cepat".' : 'Butuh internet untuk mengunduh model pertama kali.');
@@ -795,8 +799,9 @@ async function removeBackground() {
     aiBusy = false;
     btn.disabled = false;
   }
+  return ok;
 }
-$('#btn-rmbg').addEventListener('click', removeBackground);
+$('#btn-rmbg').addEventListener('click', () => removeBackground());
 
 function applyBackground(commitNow = true) {
   const info = cutInfo.get(state.base);
@@ -808,17 +813,51 @@ function applyBackground(commitNow = true) {
   if (commitNow) commit();
 }
 
+// isi swatch gradasi & warna
+for (const g of BG_GRADIENTS) {
+  const b = document.createElement('button');
+  b.className = 'swatch';
+  b.dataset.grad = g.id;
+  b.title = g.name;
+  b.style.setProperty('--sw', gradientCSS(g));
+  $('#bg-gradients').append(b);
+}
+$$('#bg-swatches .swatch[data-color]').forEach((b) => b.style.setProperty('--sw', b.dataset.color));
+
+/** Pilih latar; kalau latar lama belum dihapus, hapus dulu pakai AI. */
+async function chooseBackground(next) {
+  if (!state.base || aiBusy) return;
+  if (!cutInfo.get(state.base)) {
+    const ok = await removeBackground();
+    if (!ok) return;
+  }
+  bgChoice = { ...bgChoice, ...next };
+  applyBackground();
+  syncAIPanel();
+}
+
 function syncAIPanel() {
   const info = state.base && cutInfo.get(state.base);
-  $('#bg-options').hidden = !info;
-  $('#btn-rmbg').textContent = info ? 'Hapus latar lagi (pakai model terpilih)' : 'Hapus latar';
-  if (!info) return;
-  bgChoice = { ...bgChoice, ...info.bg };
-  const chipVal = bgChoice.type === 'color' && bgChoice.color === '#ffffff' ? 'white' : bgChoice.type;
-  $$('#bg-chips .chip').forEach((c) => c.classList.toggle('active', c.dataset.bg === chipVal));
-  $('#bg-color-row').hidden = chipVal !== 'color';
-  $('#bg-blur-row').hidden = chipVal !== 'blur';
-  if (chipVal === 'color') $('#bg-color').value = bgChoice.color;
+  $('#bg-need-cut').hidden = !!info;
+  $('#btn-rmbg').textContent = info ? 'Hapus latar lagi (pakai model terpilih)' : 'Hapus latar saja';
+  if (info) bgChoice = { ...bgChoice, ...info.bg };
+  const t = info ? bgChoice.type : null;
+  $$('#bg-chips .chip').forEach((c) => c.classList.toggle('active', c.dataset.bg === t));
+  let presetHit = false;
+  $$('#bg-swatches .swatch[data-color]').forEach((s) => {
+    const on = t === 'color' && s.dataset.color === bgChoice.color;
+    presetHit ||= on;
+    s.classList.toggle('active', on);
+  });
+  const custom = $('#bg-custom');
+  const customOn = t === 'color' && !presetHit;
+  custom.classList.toggle('active', customOn);
+  custom.style.setProperty('--sw', bgChoice.color);
+  if (customOn) $('#bg-color').value = bgChoice.color;
+  $$('#bg-gradients .swatch').forEach((s) =>
+    s.classList.toggle('active', t === 'gradient' && s.dataset.grad === bgChoice.gradient)
+  );
+  $('#bg-blur-row').hidden = t !== 'blur';
   $('#bg-blur').value = bgChoice.blur;
   $('#bg-blur-out').textContent = bgChoice.blur;
   paintSlider($('#bg-blur'));
@@ -827,18 +866,44 @@ function syncAIPanel() {
 $$('#bg-chips .chip').forEach((chip) =>
   chip.addEventListener('click', () => {
     const v = chip.dataset.bg;
-    if (v === 'white') bgChoice = { ...bgChoice, type: 'color', color: '#ffffff' };
-    else if (v === 'color') bgChoice = { ...bgChoice, type: 'color', color: $('#bg-color').value === '#ffffff' ? '#4f7cff' : $('#bg-color').value };
-    else bgChoice = { ...bgChoice, type: v };
-    applyBackground();
-    syncAIPanel();
+    if (v === 'image') $('#bg-file').click();
+    else chooseBackground({ type: v });
   })
 );
+$$('#bg-swatches .swatch[data-color]').forEach((b) =>
+  b.addEventListener('click', () => chooseBackground({ type: 'color', color: b.dataset.color }))
+);
+$('#bg-gradients').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-grad]');
+  if (b) chooseBackground({ type: 'gradient', gradient: b.dataset.grad });
+});
 $('#bg-color').addEventListener('input', () => {
+  // pratinjau langsung hanya kalau latar sudah dihapus
+  if (!state.base || !cutInfo.get(state.base)) return;
   bgChoice = { ...bgChoice, type: 'color', color: $('#bg-color').value };
   applyBackground(false);
+  syncAIPanel();
 });
-$('#bg-color').addEventListener('change', commit);
+$('#bg-color').addEventListener('change', () => chooseBackground({ type: 'color', color: $('#bg-color').value }));
+$('#bg-file').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const img = await decode(file);
+    // simpan versi secukupnya supaya hemat memori
+    const s = Math.min(1, 4096 / Math.max(img.width, img.height));
+    const c = geo.makeCanvas(Math.round(img.width * s), Math.round(img.height * s));
+    const cx = c.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(img, 0, 0, c.width, c.height);
+    img.close?.();
+    chooseBackground({ type: 'image', image: c });
+  } catch (err) {
+    console.error(err);
+    toast('Foto latar tidak bisa dibuka.');
+  }
+});
 $('#bg-blur').addEventListener('input', () => {
   bgChoice = { ...bgChoice, type: 'blur', blur: +$('#bg-blur').value };
   $('#bg-blur-out').textContent = bgChoice.blur;
@@ -900,55 +965,46 @@ const dlg = $('#export-dialog');
 const exFormat = $('#ex-format');
 const exQuality = $('#ex-quality');
 const exScale = $('#ex-scale');
+const exTarget = $('#ex-target');
+let exMode = '92'; // '92' | '80' | '60' | 'custom' | 'target'
+let exRendered = null; // { key, canvas } hasil render siap encode (cache selama dialog terbuka)
+let exEstimateTimer = 0;
+let exEstimateToken = 0;
 
-function updateExportInfo() {
-  const s = +exScale.value;
-  $('#ex-quality-row').hidden = exFormat.value === 'image/png';
-  $('#ex-quality-out').textContent = exQuality.value;
-  paintSlider(exQuality);
-  if (state.base) {
-    $('#ex-info').textContent = `${Math.round(state.base.width * s)} × ${Math.round(state.base.height * s)} px`;
-  }
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif' };
+const isLossy = (type) => type !== 'image/png';
+
+function fmtSize(bytes) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2).replace('.', ',')} MB`;
 }
-[exFormat, exQuality, exScale].forEach((el) => el.addEventListener('input', updateExportInfo));
 
-function openExport() {
-  if (!state.base) return;
-  // foto dengan latar transparan: default-kan ke PNG supaya transparansinya tidak hilang
-  if (cutInfo.get(state.base)?.bg.type === 'transparent' && exFormat.value === 'image/jpeg') exFormat.value = 'image/png';
-  updateExportInfo();
-  dlg.showModal();
-}
-$('#btn-export').addEventListener('click', openExport);
-
-$('#ex-go').addEventListener('click', async (e) => {
-  e.preventDefault();
-  const btn = e.currentTarget;
-  btn.disabled = true;
-  btn.textContent = 'Memproses…';
-  await new Promise((r) => setTimeout(r, 30)); // biar label sempat ter-render
-  try {
-    await exportImage(exFormat.value, +exQuality.value / 100, +exScale.value);
-    dlg.close();
-  } catch (err) {
-    console.error(err);
-    toast('Gagal export. Coba ukuran yang lebih kecil.');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Download';
+// AVIF hanya muncul kalau browser bisa meng-encode-nya
+(async () => {
+  const c = geo.makeCanvas(2, 2);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/avif', 0.5));
+  if (blob?.type === 'image/avif') {
+    const o = document.createElement('option');
+    o.value = 'image/avif';
+    o.textContent = 'AVIF — paling kecil, browser baru';
+    exFormat.append(o);
   }
-});
+})();
 
-async function exportImage(type, quality, scale) {
+function exportDims(scaleVal, b = state.base) {
+  let s = 1;
+  if (String(scaleVal).startsWith('max:')) s = Math.min(1, +scaleVal.slice(4) / Math.max(b.width, b.height));
+  else s = +scaleVal;
+  return [Math.max(1, Math.round(b.width * s)), Math.max(1, Math.round(b.height * s))];
+}
+
+/** Render foto final (adjust, filter, teks) di ukuran w×h. Transparansi tetap dipertahankan. */
+function renderExport(w, h) {
+  const key = `${w}x${h}`;
+  if (exRendered?.key === key) return exRendered.canvas;
   const b = state.base;
-  const w = Math.max(1, Math.round(b.width * scale));
-  const h = Math.max(1, Math.round(b.height * scale));
   const c = geo.makeCanvas(w, h);
   const cctx = c.getContext('2d', { willReadFrequently: true });
-  if (type === 'image/jpeg') {
-    cctx.fillStyle = '#fff'; // JPEG tidak punya transparansi
-    cctx.fillRect(0, 0, w, h);
-  }
   cctx.imageSmoothingQuality = 'high';
   cctx.drawImage(b, 0, 0, w, h);
   const preset = getPreset(state.preset);
@@ -966,11 +1022,188 @@ async function exportImage(type, quality, scale) {
     cctx.putImageData(data, 0, 0);
   }
   drawTexts(cctx, state.texts, w, h);
+  exRendered = { key, canvas: c };
+  return c;
+}
 
-  const blob = await new Promise((res) => c.toBlob(res, type, quality));
-  if (!blob) throw new Error('toBlob gagal');
+function encode(canvas, type, quality) {
+  let src = canvas;
+  if (type === 'image/jpeg') {
+    // JPEG tidak punya transparansi: alasi putih
+    src = geo.makeCanvas(canvas.width, canvas.height);
+    const x = src.getContext('2d');
+    x.fillStyle = '#fff';
+    x.fillRect(0, 0, src.width, src.height);
+    x.drawImage(canvas, 0, 0);
+  }
+  return new Promise((res, rej) =>
+    src.toBlob((b) => (b ? res(b) : rej(new Error('toBlob gagal'))), type, isLossy(type) ? quality : undefined)
+  );
+}
+
+function scaledCanvas(canvas, s) {
+  const c = geo.makeCanvas(Math.max(1, Math.round(canvas.width * s)), Math.max(1, Math.round(canvas.height * s)));
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(canvas, 0, 0, c.width, c.height);
+  return c;
+}
+
+/**
+ * Cari hasil terbaik yang muat di bawah targetBytes:
+ * kualitas dicari dengan binary search, dan kalau di kualitas minimum masih kebesaran, resolusinya diturunkan.
+ */
+async function encodeToTarget(canvas, type, targetBytes) {
+  let cur = canvas;
+  let best = null;
+  for (let round = 0; round < 6; round++) {
+    if (!isLossy(type)) {
+      const blob = await encode(cur, type);
+      if (blob.size <= targetBytes) return { blob, quality: null, canvas: cur };
+      best = { blob, quality: null, canvas: cur };
+    } else {
+      let lo = 0.35;
+      let hi = 0.95;
+      let fit = null;
+      const top = await encode(cur, type, hi);
+      if (top.size <= targetBytes) return { blob: top, quality: hi, canvas: cur };
+      for (let i = 0; i < 7; i++) {
+        const q = (lo + hi) / 2;
+        const blob = await encode(cur, type, q);
+        if (blob.size <= targetBytes) {
+          fit = { blob, quality: q, canvas: cur };
+          lo = q;
+        } else hi = q;
+      }
+      if (fit) return fit;
+      const low = await encode(cur, type, 0.35);
+      if (low.size <= targetBytes) return { blob: low, quality: 0.35, canvas: cur };
+      best = { blob: low, quality: 0.35, canvas: cur };
+    }
+    // masih kebesaran: perkecil resolusinya (ukuran file ~ sebanding jumlah piksel)
+    const s = Math.max(0.3, Math.min(0.9, Math.sqrt(targetBytes / best.blob.size) * 0.95));
+    if (cur.width * s < 64 || cur.height * s < 64) break;
+    cur = scaledCanvas(cur, s);
+  }
+  return best;
+}
+
+async function buildExport() {
+  const type = exFormat.value;
+  const [w, h] = exportDims(exScale.value);
+  const canvas = renderExport(w, h);
+  if (exMode === 'target') return encodeToTarget(canvas, type, +exTarget.value * 1024);
+  const q = +exQuality.value / 100;
+  return { blob: await encode(canvas, type, q), quality: q, canvas };
+}
+
+function updateExportUI() {
+  const type = exFormat.value;
+  const lossy = isLossy(type);
+  $('#ex-compress').hidden = !lossy;
+  $$('#ex-modes .chip').forEach((c) => c.classList.toggle('active', c.dataset.mode === exMode));
+  const target = exMode === 'target';
+  $('#ex-quality-row').hidden = target;
+  $('#ex-target-row').hidden = lossy ? !target : true;
+  $('#ex-quality-out').textContent = exQuality.value;
+  paintSlider(exQuality);
+
+  const transparent = cutInfo.get(state.base)?.bg.type === 'transparent';
+  const hint = $('#ex-hint');
+  if (type === 'image/png') {
+    hint.textContent = 'PNG tidak bisa dikompres lossy, jadi filenya besar. Mau kecil tapi tetap transparan? Pilih WebP.';
+  } else if (type === 'image/jpeg' && transparent) {
+    hint.textContent = 'JPEG tidak mendukung transparansi, latar transparan akan jadi putih.';
+  } else hint.textContent = '';
+  hint.hidden = !hint.textContent;
+
+  if (state.base) {
+    const [w, h] = exportDims(exScale.value);
+    $('#ex-info').textContent = `${w} × ${h} px · ${EXT[type].toUpperCase()}`;
+  }
+  scheduleEstimate();
+}
+
+function scheduleEstimate() {
+  clearTimeout(exEstimateTimer);
+  const token = ++exEstimateToken;
+  $('#ex-size').textContent = 'Menghitung ukuran…';
+  exEstimateTimer = setTimeout(async () => {
+    try {
+      const r = await buildExport();
+      if (token !== exEstimateToken) return;
+      let txt = `Perkiraan file: ${fmtSize(r.blob.size)}`;
+      if (originalFileSize) {
+        const save = Math.round((1 - r.blob.size / originalFileSize) * 100);
+        txt += save > 0 ? ` (asli ${fmtSize(originalFileSize)}, hemat ${save}%)` : ` (asli ${fmtSize(originalFileSize)})`;
+      }
+      const extra = [];
+      if (exMode === 'target') {
+        if (r.blob.size > +exTarget.value * 1024) extra.push('target terlalu kecil, ini yang paling mendekati');
+        if (r.quality) extra.push(`kualitas ${Math.round(r.quality * 100)}`);
+        const [w] = exportDims(exScale.value);
+        if (r.canvas.width < w) extra.push(`resolusi turun ke ${r.canvas.width} × ${r.canvas.height}`);
+      }
+      $('#ex-size').textContent = txt + (extra.length ? ` · ${extra.join(', ')}` : '');
+    } catch (err) {
+      console.error(err);
+      if (token === exEstimateToken) $('#ex-size').textContent = '';
+    }
+  }, 200);
+}
+
+exFormat.addEventListener('input', updateExportUI);
+exScale.addEventListener('input', updateExportUI);
+exTarget.addEventListener('input', updateExportUI);
+exQuality.addEventListener('input', () => {
+  exMode = ['92', '80', '60'].includes(exQuality.value) ? exQuality.value : 'custom';
+  updateExportUI();
+});
+$$('#ex-modes .chip').forEach((chip) =>
+  chip.addEventListener('click', () => {
+    exMode = chip.dataset.mode;
+    if (exMode !== 'target') exQuality.value = exMode;
+    updateExportUI();
+  })
+);
+
+function openExport() {
+  if (!state.base) return;
+  exRendered = null; // foto mungkin sudah berubah sejak dialog terakhir dibuka
+  // latar transparan: jangan default ke JPEG supaya transparansinya tidak hilang
+  if (cutInfo.get(state.base)?.bg.type === 'transparent' && exFormat.value === 'image/jpeg') exFormat.value = 'image/png';
+  updateExportUI();
+  dlg.showModal();
+}
+$('#btn-export').addEventListener('click', openExport);
+dlg.addEventListener('close', () => {
+  exEstimateToken++;
+  clearTimeout(exEstimateTimer);
+  exRendered = null; // lepas memori
+});
+
+$('#ex-go').addEventListener('click', async (e) => {
+  e.preventDefault();
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.textContent = 'Memproses…';
+  await new Promise((r) => setTimeout(r, 30)); // biar label sempat ter-render
+  try {
+    const { blob } = await buildExport();
+    download(blob, exFormat.value);
+    dlg.close();
+  } catch (err) {
+    console.error(err);
+    toast('Gagal export. Coba resolusi yang lebih kecil.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Download';
+  }
+});
+
+function download(blob, type) {
   if (blob.type !== type) toast('Browser ini tidak mendukung format itu, disimpan sebagai PNG.');
-  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[blob.type] || 'png';
+  const ext = EXT[blob.type] || 'png';
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -979,7 +1212,7 @@ async function exportImage(type, quality, scale) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
-  toast(`Tersimpan: ${a.download} (${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
+  toast(`Tersimpan: ${a.download} (${fmtSize(blob.size)})`);
 }
 
 /* ============================== GLOBAL INPUT ============================== */

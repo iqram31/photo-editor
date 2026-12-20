@@ -264,3 +264,26 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
   .brand { font-size: 0; gap: 0; }
   .sep { display: none; }
 }
+
+/* ---------- swatch latar ---------- */
+h4.sub { font-size: 12px; color: var(--muted); font-weight: 500; margin: 14px 0 6px; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 8px; }
+.swatch {
+  aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); background: var(--sw, #fff);
+  cursor: pointer; position: relative; padding: 0; outline: 2px solid transparent; outline-offset: 2px;
+  transition: outline-color 0.15s, transform 0.1s;
+}
+.swatch:hover { transform: scale(1.06); }
+.swatch.active { outline-color: var(--accent); }
+.swatch.custom {
+  background: conic-gradient(#ff4d4d, #ffd23f, #4dff88, #4dd2ff, #7a4dff, #ff4dd2, #ff4d4d);
+  overflow: hidden; display: block;
+}
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.swatch.custom.active { background: var(--sw); }
+
+/* ---------- export ---------- */
+.field-label { font-size: 13px; margin: 8px 0 6px; }
+#ex-modes { margin-bottom: 4px; }
+.ex-info { margin: 12px 0 4px; padding: 10px 12px; border-radius: 10px; background: var(--bg-3); font-size: 13px; }
+.ex-size { color: var(--accent); margin-top: 4px; font-weight: 500; }
